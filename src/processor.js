@@ -177,12 +177,12 @@ function validateContexts(contexts) {
     return { valid: true, errors }
   }
 
-  // ⭐ A name other than the built-in three is a surface of the site's own (`theme: brand`), its
+  // ⭐ A name other than the built-in three is a context of the site's own (`theme: brand`), its
   // class `context-<name>`, so it is a name a class can hold. ⛔ Until 2026-11-28 any other name
   // was an "unknown context".
   for (const [context, tokens] of Object.entries(contexts)) {
     if (!BUILT_IN_CONTEXTS.includes(context) && !isSurfaceName(context)) {
-      errors.push(`Context "${context}" is not a surface name: lowercase letters, digits and dashes, starting with a letter`)
+      errors.push(`Context "${context}" is not a context's name: lowercase letters, digits and dashes, starting with a letter`)
       continue
     }
 
@@ -649,7 +649,7 @@ export function processTheme(rawConfig = {}, options = {}) {
   for (const [name, raw] of Object.entries(rawContexts)) {
     if (BUILT_IN_CONTEXTS.includes(name)) continue
     if (!isSurfaceName(name) || !isMap(raw)) {
-      warnings.push(`theme: contexts.${name}: not a surface (a name of lowercase letters, digits and dashes, holding a map of tokens) — left out`)
+      warnings.push(`theme: contexts.${name}: not a context of the site's own (a name of lowercase letters, digits and dashes, holding a map of tokens) — left out`)
       continue
     }
     contexts[name] = { ...contexts.light, ...tokensOf(raw, `contexts.${name}`) }
