@@ -212,6 +212,14 @@ function buildBlockRules(block, appearance) {
       light.push(...buildElementVars(theme.contexts?.light), ...buildFoundationVars(ctxVars.light))
       themeDark.push(...buildElementVars(theme.contexts?.dark), ...buildFoundationVars(ctxVars.dark))
       dark.push(...themeDark)
+    } else if (block.themeFollowsScheme) {
+      // ⭐ A pinned context that follows the scheme (`medium`, a site's own with a dark version,
+      // `Block.contextFollowsScheme`): its own tokens are the light scheme's and its `dark:` ones the
+      // dark scheme's, as an Auto section's are, so a light band's colors never sit on the dark
+      // version's light text. ⛔ For an hour of 2026-11-28 (1.37.0) they applied in both schemes.
+      light.push(...buildElementVars(theme.contexts?.[block.themeName]), ...buildFoundationVars(ctxVars.light))
+      themeDark.push(...buildElementVars(theme.darkContexts?.[block.themeName]), ...buildFoundationVars(ctxVars.dark))
+      dark.push(...themeDark)
     } else {
       always.push(...buildElementVars(theme.contexts?.[block.themeName]), ...buildFoundationVars(ctxVars[block.themeName]))
     }

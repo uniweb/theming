@@ -795,7 +795,7 @@ export function processTheme(rawConfig = {}, options = {}) {
       : styles
   }
 
-  // ⭐ NAMED BACKGROUNDS (`backgrounds:`): a background defined once, which a section picks by its
+  // ⭐ NAMED BACKGROUNDS (`backgrounds:`): a background defined once, with the `theme` it needs, which a section picks by its
   // name (`background: glow`), as written: core resolves the name and normalizes the value when a
   // section names it (`Block.namedBackground`). A name is a surface's kind of name, and never one a
   // background value already means — a token (`muted`) or a palette shade (`primary-100`) — so a
@@ -807,8 +807,11 @@ export function processTheme(rawConfig = {}, options = {}) {
       continue
     }
     if (typeof definition === 'string' ? !definition.trim() : !isMap(definition)) {
-      warnings.push(`theme: backgrounds.${name}: a background is a value such as /images/hero.jpg, or a map (color, gradient, image, video, overlay, surface) — left out`)
+      warnings.push(`theme: backgrounds.${name}: a background is a value such as /images/hero.jpg, or a map (color, gradient, image, video, overlay, theme) — left out`)
       continue
+    }
+    if (isMap(definition) && definition.surface !== undefined) {
+      warnings.push(`theme: backgrounds.${name}.surface is \`theme\`, the theme a section reads in, as a section writes it — \`surface\` is not read`)
     }
     backgrounds[name] = definition
   }

@@ -109,4 +109,9 @@ describe('named backgrounds', () => {
   it('a theme with none carries none', () => {
     expect(processTheme({}).config).not.toHaveProperty('backgrounds')
   })
+
+  it('`surface`, the key\'s first name, is not read: a warning names `theme`', () => {
+    const { warnings } = processTheme({ backgrounds: { night: { color: 'neutral-950', surface: 'dark' } } })
+    expect(warnings.join('\n')).toMatch(/backgrounds\.night\.surface is `theme`/)
+  })
 })

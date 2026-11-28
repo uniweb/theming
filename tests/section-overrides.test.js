@@ -192,3 +192,29 @@ describe('buildSectionOverrides — a site that follows the visitor’s system',
     expect(buildSectionOverrides([pinned], { default: 'system' })).not.toContain('@media')
   })
 })
+
+describe('a pinned context that follows the scheme (medium, a site\'s own with a dark version)', () => {
+  const block = {
+    stableId: 'band',
+    themeName: 'medium',
+    themeFollowsScheme: true,
+    themeOverrides: { contexts: { medium: { section: 'var(--neutral-200)' } }, darkContexts: { medium: { section: 'var(--neutral-800)' } } },
+  }
+
+  it('its own colors are the light scheme\'s, its dark: ones the dark scheme\'s — never both', () => {
+    const css = buildSectionOverrides([block], { allowToggle: true })
+    expect(css).toMatch(/:root:not\(\.scheme-dark\) #section-band \{[^}]*--section: var\(--neutral-200\)/)
+    expect(css).toMatch(/\.scheme-dark #section-band \{[^}]*--section: var\(--neutral-800\)/)
+    expect(css).not.toMatch(/(^|\n)#section-band \{[^}]*--section/)
+  })
+
+  it('a system default repeats the dark ones under the visitor\'s dark preference', () => {
+    const css = buildSectionOverrides([block], { default: 'system' })
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\)[\s\S]*:root:not\(\.scheme-light\) #section-band \{[^}]*--section: var\(--neutral-800\)/)
+  })
+
+  it('a context that does not follow the scheme keeps one rule, as before', () => {
+    const pinned = { ...block, themeFollowsScheme: false, themeName: 'dark', themeOverrides: { contexts: { dark: { section: 'var(--primary-950)' } } } }
+    expect(buildSectionOverrides([pinned], { allowToggle: true })).toMatch(/(^|\n)#section-band \{[^}]*--section: var\(--primary-950\)/)
+  })
+})
