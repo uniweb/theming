@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { buildTheme } from '../src/index.js'
+import { buildTheme, processTheme } from '../src/index.js'
 
 const cssFor = (yml) => buildTheme(yml).css
 
@@ -74,5 +74,73 @@ describe('the section a header lies over (2026-11-06)', () => {
     // header's box `data-uw-header="over"`, which a layout that draws no header never renders
     expect(css).toMatch(/\[data-uw-under-header\] \{\s*--uw-header-height: 0px;\s*\}/)
     expect(css).toMatch(/:root:has\(\[data-uw-header="over"\]\) \[data-uw-under-header\] \{\s*--uw-header-height: var\(--uw-header-measured, var\(--uw-header-declared, 0px\)\);\s*\}/)
+  })
+})
+
+describe("the page background in the theme's words, and one for each scheme (2026-11-28)", () => {
+  const body = (css) => css.match(/\/\* Site Background \*\/\nbody \{\n  background: ([^;]+);/)[1]
+
+  it('takes a token, which follows the scheme as it does in a section', () => {
+    expect(body(cssFor({ background: 'muted' }))).toBe('var(--muted)')
+  })
+
+  it('takes a palette shade, and one with an opacity', () => {
+    expect(body(cssFor({ background: 'primary-50' }))).toBe('var(--primary-50)')
+    expect(body(cssFor({ background: 'neutral-900/40' }))).toBe(
+      'color-mix(in srgb, var(--neutral-900) 40%, transparent)'
+    )
+  })
+
+  it('keeps any other CSS value as written: a color, a gradient, an image', () => {
+    expect(body(cssFor({ background: '#faf7f0' }))).toBe('#faf7f0')
+    expect(body(cssFor({ background: 'url(/paper.jpg) center / cover' }))).toBe('url(/paper.jpg) center / cover')
+  })
+
+  it('⭐ { light, dark }: the light one for the page, the dark one under the dark scheme, by the selectors its tokens use', () => {
+    const css = cssFor({ background: { light: 'primary-50', dark: 'primary-950' }, appearance: 'system' })
+    expect(body(css)).toBe('var(--primary-50)')
+    expect(css).toMatch(/\.scheme-dark body \{\n  background: var\(--primary-950\);\n\}/)
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{[\s\S]*:root:not\(\.scheme-light\) body \{\n    background: var\(--primary-950\);/)
+  })
+
+  it('draws the dark one only where the site has a dark scheme', () => {
+    const toggled = cssFor({ background: { light: '#fff', dark: '#111' }, appearance: { allowToggle: true } })
+    expect(toggled).toContain('.scheme-dark body {\n  background: #111;')
+    expect(toggled).not.toContain(':root:not(.scheme-light) body')
+    expect(cssFor({ background: { light: '#fff', dark: '#111' } })).not.toContain('#111')
+  })
+
+  it('a value that is none leaves the page `section`, as before', () => {
+    for (const none of [false, '', null]) {
+      expect(body(cssFor({ background: none }))).toBe('var(--section)')
+      expect(processTheme({ background: none }).warnings.filter((w) => w.includes('background'))).toEqual([])
+    }
+  })
+
+  it('a dark one alone keeps the default page under the light scheme', () => {
+    const css = cssFor({ background: { dark: 'neutral-900' }, appearance: { allowToggle: true } })
+    expect(body(css)).toBe('var(--section)')
+    expect(css).toContain('.scheme-dark body {\n  background: var(--neutral-900);')
+  })
+
+  it("keeps the processed shape: `background` a string, `darkBackground` only when given", () => {
+    expect(processTheme({ background: 'muted' }).config.background).toBe('var(--muted)')
+    expect(processTheme({ background: 'muted' }).config).not.toHaveProperty('darkBackground')
+    expect(processTheme({ background: { light: 'muted', dark: 'card' } }).config).toMatchObject({
+      background: 'var(--muted)',
+      darkBackground: 'var(--card)',
+    })
+  })
+
+  it('names what it leaves out: a key of a section\'s background, a value that could end its rule', () => {
+    const shape = processTheme({ background: { color: 'primary-50' } })
+    expect(shape.config.background).toBeNull()
+    expect(shape.warnings).toContain(
+      "theme: background: `color` — the page's background is a value, or one for each scheme ({ light, dark }) — not read"
+    )
+    const unsafe = processTheme({ background: { light: 'red; } body { color: red' } })
+    expect(unsafe.config.background).toBeNull()
+    expect(unsafe.warnings.some((w) => w.startsWith('theme: background.light: '))).toBe(true)
+    expect(body(cssFor({ background: { color: 'primary-50' } }))).toBe('var(--section)')
   })
 })

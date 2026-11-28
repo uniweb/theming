@@ -10,7 +10,7 @@
 
 import { isValidColor, generatePalettes } from './shade-generator.js'
 import { getDefaultColors, getDefaultContextTokens, getDefaultMediumDarkSurface, BUILT_IN_CONTEXTS, isSurfaceName } from './css-generator.js'
-import { normalizeTokenValue, SEMANTIC_TOKENS } from './normalize.js'
+import { normalizeTokenValue, normalizeColorValue, SEMANTIC_TOKENS } from './normalize.js'
 import { isCssName, isCssProperty, isCssValue, isLoadableUrl, keepWritable } from './values.js'
 import { validateCodeTheme, keepWritableCode } from './code-theme.js'
 
@@ -770,12 +770,9 @@ export function processTheme(rawConfig = {}, options = {}) {
   // for a pair (`keepWritableCode`, code-theme.js).
   const code = keepWritableCode(rawConfig.code, warnings)
 
-  // Site background (pass through as CSS value)
-  let background = rawConfig.background || null
-  if (background !== null && !isCssValue(background)) {
-    warnings.push(`theme: background: ${JSON.stringify(background)} is not a CSS value — left out`)
-    background = null
-  }
+  // The page behind the sections, in the theme's words as a section's background color is, or one
+  // for each scheme (`pageBackground`).
+  const { background, darkBackground } = pageBackground(rawConfig.background, warnings)
 
   // Inline text styles (semantic names → CSS declarations). A name is written as
   // `span[<name>]`, each property as a declaration.
@@ -827,12 +824,52 @@ export function processTheme(rawConfig = {}, options = {}) {
     foundationVars: nonFontVars, // NON-font vars only (font vars live in fontRoles)
     colorVars,   // Context-aware vars: { light: {...}, dark: {...} }
     code,        // Code block theme for runtime injection
-    background,  // Site-level background CSS value
+    background,  // the page's background as CSS: under a light scheme, or in both when it follows the scheme
+    ...(darkBackground && { darkBackground }), // the page's own under a dark scheme, when the site gives one
     inline,      // Inline text style definitions
     ...(Object.keys(backgrounds).length > 0 && { backgrounds }), // named backgrounds, as written
   }
 
   return { config, errors, warnings }
+}
+
+/**
+ * THE PAGE BACKGROUND (`theme.yml` `background:`), the page behind the sections, as CSS.
+ *
+ * It takes what a section's background color takes, so a site writes it in the theme's words: a
+ * semantic token (`section`, `muted`), which follows the scheme as every token does; a palette
+ * shade (`primary-50`, `neutral-900/40`), the same in both schemes; or any other CSS value as
+ * written (`#faf7f0`, a gradient, an image's `url()`). A page of its own in each
+ * scheme is `{ light, dark }`, the form `vars:` takes; the dark one is drawn only where the site has
+ * a dark scheme (`generateDarkSchemeCSS`). ⛔ Until 2026-11-28 it took CSS alone, and the docs offered
+ * `light-dark()` for a page that follows the scheme, which drew its light value in both: nothing of
+ * ours sets `color-scheme`, which is what `light-dark()` reads.
+ *
+ * @param {*} raw - `theme.yml`'s `background`
+ * @param {string[]} warnings
+ * @returns {{ background: string|null, darkBackground: string|null }}
+ */
+function pageBackground(raw, warnings) {
+  // Unset as before: any value that isn't one (`false`, `''`, `null`) leaves the page `section`.
+  const given = (value) => Boolean(value)
+  const css = (value, where) => {
+    const written = typeof value === 'string' ? normalizeColorValue(value.trim()) : value
+    if (written !== '' && isCssValue(written)) return String(written)
+    warnings.push(`theme: ${where}: ${JSON.stringify(value)} is not a color in the theme's words or a CSS value — left out`)
+    return null
+  }
+  if (!given(raw)) return { background: null, darkBackground: null }
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    const other = Object.keys(raw).filter((key) => key !== 'light' && key !== 'dark')
+    if (other.length > 0) {
+      warnings.push(`theme: background: ${other.map((key) => `\`${key}\``).join(', ')} — the page's background is a value, or one for each scheme ({ light, dark }) — not read`)
+    }
+    return {
+      background: given(raw.light) ? css(raw.light, 'background.light') : null,
+      darkBackground: given(raw.dark) ? css(raw.dark, 'background.dark') : null,
+    }
+  }
+  return { background: css(raw, 'background'), darkBackground: null }
 }
 
 /**

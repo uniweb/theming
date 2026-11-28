@@ -220,7 +220,7 @@ function generateContextCSS(context, tokens = {}, colorVars = {}) {
  * @param {Object} colorVars - Context-aware foundation color vars: { light: {...}, dark: {...} }
  * @returns {string} CSS for dark scheme support
  */
-function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}, darkContexts = {}) {
+function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}, darkContexts = {}, darkBackground = null) {
   const respectSystemPreference = config.default === 'system'
 
   // Merge default dark tokens with user element overrides and dark color vars
@@ -242,6 +242,9 @@ function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}, 
   for (const [name, tokens] of surfaces) {
     css += `.scheme-dark .context-${name} {\n${generateVarDeclarations(surfaceTokens(tokens))}\n}\n`
   }
+  // The page's own background under a dark scheme (`background: { light, dark }`, processor.js
+  // `pageBackground`), over the one rule 7 writes for both: (0,1,1) over (0,0,1).
+  if (darkBackground) css += `.scheme-dark body {\n  background: ${darkBackground};\n}\n`
 
   if (respectSystemPreference) {
     css += `\n@media (prefers-color-scheme: dark) {\n`
@@ -257,6 +260,7 @@ function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}, 
       }
       css += `  }\n`
     }
+    if (darkBackground) css += `  :root:not(.scheme-light) body {\n    background: ${darkBackground};\n  }\n`
     css += `}\n`
   }
 
@@ -685,7 +689,7 @@ export function generateThemeCSS(config = {}, options = {}) {
   // has no @uniweb/core dependency (it also runs server-side in the platform),
   // so the predicate is duplicated here by necessity; keep the two in lockstep.
   if (appearance.allowToggle || appearance.default === 'dark' || appearance.default === 'system' || appearance.schemes?.includes('dark')) {
-    sections.push(generateDarkSchemeCSS(appearance, contexts.dark, colorVars, darkContexts))
+    sections.push(generateDarkSchemeCSS(appearance, contexts.dark, colorVars, darkContexts, config.darkBackground))
   }
 
   // 7. Site background — the page behind the sections.
@@ -699,7 +703,9 @@ export function generateThemeCSS(config = {}, options = {}) {
   // Defaulting to var(--section) means the page matches the sections sitting on
   // it and flips with the visitor's choice, because that token already does. A
   // site wanting a different canvas — a wash behind cards, an image — sets
-  // `background:` in theme.yml and replaces this.
+  // `background:` in theme.yml and replaces this: in the theme's words, where a
+  // token follows the scheme too, or `{ light, dark }`, whose dark one the dark
+  // scheme's CSS draws (rule 6, `generateDarkSchemeCSS`).
   sections.push(
     `/* Site Background */\nbody {\n  background: ${config.background || 'var(--section)'};\n}`
   )
