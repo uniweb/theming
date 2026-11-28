@@ -10,7 +10,7 @@
 
 import { isValidColor, generatePalettes } from './shade-generator.js'
 import { getDefaultColors, getDefaultContextTokens, getDefaultMediumDarkSurface, BUILT_IN_CONTEXTS, isSurfaceName } from './css-generator.js'
-import { normalizeTokenValue } from './normalize.js'
+import { normalizeTokenValue, SEMANTIC_TOKENS } from './normalize.js'
 import { isCssName, isCssProperty, isCssValue, isLoadableUrl, keepWritable } from './values.js'
 import { validateCodeTheme, keepWritableCode } from './code-theme.js'
 
@@ -795,6 +795,24 @@ export function processTheme(rawConfig = {}, options = {}) {
       : styles
   }
 
+  // ⭐ NAMED BACKGROUNDS (`backgrounds:`): a background defined once, which a section picks by its
+  // name (`background: glow`), as written: core resolves the name and normalizes the value when a
+  // section names it (`Block.namedBackground`). A name is a surface's kind of name, and never one a
+  // background value already means — a token (`muted`) or a palette shade (`primary-100`) — so a
+  // name cannot shadow a color [Diego, 2026-11-28].
+  const backgrounds = {}
+  for (const [name, definition] of Object.entries(isMap(rawConfig.backgrounds) ? rawConfig.backgrounds : {})) {
+    if (!isSurfaceName(name) || SEMANTIC_TOKENS.includes(name) || /-\d+$/.test(name)) {
+      warnings.push(`theme: backgrounds.${name}: not a background's name (lowercase letters, digits and dashes, and no token or palette shade) — left out`)
+      continue
+    }
+    if (typeof definition === 'string' ? !definition.trim() : !isMap(definition)) {
+      warnings.push(`theme: backgrounds.${name}: a background is a value such as /images/hero.jpg, or a map (color, gradient, image, video, overlay, surface) — left out`)
+      continue
+    }
+    backgrounds[name] = definition
+  }
+
   const config = {
     colors,      // Raw colors for CSS generator
     palettes,    // Generated palettes for Theme class
@@ -808,6 +826,7 @@ export function processTheme(rawConfig = {}, options = {}) {
     code,        // Code block theme for runtime injection
     background,  // Site-level background CSS value
     inline,      // Inline text style definitions
+    ...(Object.keys(backgrounds).length > 0 && { backgrounds }), // named backgrounds, as written
   }
 
   return { config, errors, warnings }

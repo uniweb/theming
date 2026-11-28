@@ -92,3 +92,21 @@ describe('a site\'s own surfaces', () => {
     expect(warnings.join('\n')).toMatch(/contexts\.light\.dark/)
   })
 })
+
+describe('named backgrounds', () => {
+  it('keeps each as written, for core to resolve when a section names it', () => {
+    const { config } = processTheme({ backgrounds: { glow: { gradient: { start: 'primary-200/40', end: 'transparent' } }, hero: '/images/hero.jpg' } })
+    expect(config.backgrounds).toEqual({ glow: { gradient: { start: 'primary-200/40', end: 'transparent' } }, hero: '/images/hero.jpg' })
+  })
+
+  it('a name that is a token or a palette shade would shadow a color: left out, with a warning', () => {
+    const { config, warnings } = processTheme({ backgrounds: { muted: '/a.jpg', 'primary-100': '/b.jpg', 'Big Glow': '/c.jpg', ok: '/d.jpg' } })
+    expect(Object.keys(config.backgrounds)).toEqual(['ok'])
+    expect(warnings.join('\n')).toMatch(/backgrounds\.muted/)
+    expect(warnings.join('\n')).toMatch(/backgrounds\.primary-100/)
+  })
+
+  it('a theme with none carries none', () => {
+    expect(processTheme({}).config).not.toHaveProperty('backgrounds')
+  })
+})
