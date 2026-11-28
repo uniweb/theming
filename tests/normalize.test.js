@@ -99,3 +99,20 @@ describe('normalizeTokenValue', () => {
     })
   })
 })
+
+describe('normalizeColorValue — a color in the theme\'s words', () => {
+  it('a semantic token is its variable, and the token list is the contexts\' own', async () => {
+    const { normalizeColorValue, SEMANTIC_TOKENS } = await import('../src/normalize.js')
+    const { getDefaultContextTokens } = await import('../src/css-generator.js')
+    expect([...SEMANTIC_TOKENS].sort()).toEqual(Object.keys(getDefaultContextTokens().light).sort())
+    expect(normalizeColorValue('muted')).toBe('var(--muted)')
+    expect(normalizeColorValue('primary-hover')).toBe('var(--primary-hover)')
+  })
+
+  it('anything else as normalizeTokenValue writes it', async () => {
+    const { normalizeColorValue } = await import('../src/normalize.js')
+    expect(normalizeColorValue('primary-100')).toBe('var(--primary-100)')
+    expect(normalizeColorValue('#fafafa')).toBe('#fafafa')
+    expect(normalizeColorValue('white')).toBe('white')
+  })
+})

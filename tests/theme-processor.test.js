@@ -57,16 +57,20 @@ describe('theme-processor', () => {
       expect(result.valid).toBe(true)
     })
 
-    it('validates context names', () => {
+    it('validates context names: a new name is a surface, one no class can hold is refused', () => {
+      // A name beyond light, medium and dark is a surface of the site's own (`theme: brand`,
+      // 2026-11-28); until then any other name was an "unknown context".
+      expect(validateThemeConfig({ contexts: { light: {}, brand: {} } }).valid).toBe(true)
+
       const result = validateThemeConfig({
         contexts: {
           light: {},
-          invalid: {},
+          'Not A Name': {},
         },
       })
 
       expect(result.valid).toBe(false)
-      expect(result.errors).toContainEqual(expect.stringContaining('invalid'))
+      expect(result.errors).toContainEqual(expect.stringContaining('Not A Name'))
     })
 
     it('accepts valid context configs', () => {

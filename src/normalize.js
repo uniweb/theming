@@ -96,3 +96,35 @@ export function normalizeTokenValue(value) {
   // 7. Anything else — pass through (named colors like 'white', 'transparent', etc.)
   return value
 }
+
+/**
+ * The semantic tokens a context defines (`DEFAULT_CONTEXT_TOKENS`, css-generator.js), which a
+ * color in the theme's words may name. `tests/normalize.test.js` holds the two lists equal.
+ */
+export const SEMANTIC_TOKENS = Object.freeze([
+  'section', 'card', 'muted', 'body', 'heading', 'subtle', 'border', 'ring', 'link', 'link-hover',
+  'accent', 'primary', 'primary-foreground', 'primary-hover', 'primary-border',
+  'secondary', 'secondary-foreground', 'secondary-hover', 'secondary-border',
+  'success', 'success-subtle', 'warning', 'warning-subtle', 'error', 'error-subtle', 'info', 'info-subtle',
+])
+
+const TOKEN_SET = new Set(SEMANTIC_TOKENS)
+
+/**
+ * A color in the theme's words, as CSS: a semantic token (`section`, `card`, `muted`, `primary`…)
+ * is `var(--<token>)`, so it is the section's own in its surface and scheme; a palette shade
+ * (`primary-100`, `neutral-900/40`) and any other value are as `normalizeTokenValue` writes them.
+ * For a section's background, its gradient's ends and its overlay's [2026-11-28].
+ *
+ * @param {string} value
+ * @returns {string} Valid CSS value
+ *
+ * @example
+ * normalizeColorValue('muted')        // → 'var(--muted)'
+ * normalizeColorValue('primary-100')  // → 'var(--primary-100)'
+ * normalizeColorValue('#fafafa')      // → '#fafafa'
+ */
+export function normalizeColorValue(value) {
+  if (typeof value === 'string' && TOKEN_SET.has(value.trim())) return `var(--${value.trim()})`
+  return normalizeTokenValue(value)
+}

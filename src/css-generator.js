@@ -161,6 +161,36 @@ function generatePaletteVars(palettes) {
   return lines.join('\n')
 }
 
+/** The three built-in surfaces. `light` and `dark` are the scheme's own; `medium` follows it. */
+export const BUILT_IN_CONTEXTS = Object.freeze(['light', 'medium', 'dark'])
+
+/**
+ * `medium` under a dark scheme: one step off the dark page, as it is one step off the light page
+ * under a light scheme. Its text and links are the dark context's (`processor.js`).
+ */
+const DEFAULT_MEDIUM_DARK_SURFACE = {
+  section: 'var(--neutral-900)',
+  card: 'var(--neutral-800)',
+  muted: 'var(--neutral-700)',
+  border: 'var(--neutral-700)',
+}
+
+/** A copy of `medium`'s dark-scheme surface tokens. */
+export function getDefaultMediumDarkSurface() {
+  return { ...DEFAULT_MEDIUM_DARK_SURFACE }
+}
+
+/**
+ * Whether a name may name a surface of a site's own: its class is `context-<name>`, and an author
+ * writes it as `theme: <name>`, so lowercase letters, digits and dashes, starting with a letter.
+ *
+ * @param {string} name
+ * @returns {boolean}
+ */
+export function isSurfaceName(name) {
+  return typeof name === 'string' && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)
+}
+
 /**
  * Generate context class CSS
  *
@@ -190,7 +220,7 @@ function generateContextCSS(context, tokens = {}, colorVars = {}) {
  * @param {Object} colorVars - Context-aware foundation color vars: { light: {...}, dark: {...} }
  * @returns {string} CSS for dark scheme support
  */
-function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}) {
+function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}, darkContexts = {}) {
   const respectSystemPreference = config.default === 'system'
 
   // Merge default dark tokens with user element overrides and dark color vars
@@ -199,8 +229,19 @@ function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}) 
 
   const vars = generateVarDeclarations(darkTokens)
 
+  // ⭐ A surface that follows the scheme (`medium`, and a site's own with `dark:`) under a dark
+  // scheme: its dark version, on the section that pins it (`processor.js`, `darkContexts`). The
+  // scheme's class before the context's outweighs the context's own rule, (0,2,0) over (0,1,0).
+  const surfaces = Object.entries(darkContexts).filter(([name]) => name !== 'light' && name !== 'dark')
+  // The site's dark context, then what the surface changes from it (`processor.js`), then the
+  // foundation's dark color vars.
+  const surfaceTokens = (tokens) => ({ ...DEFAULT_CONTEXT_TOKENS.dark, ...darkOverrides, ...tokens, ...darkColorVars })
+
   let css = `/* Dark scheme (user preference) */\n`
   css += `.scheme-dark {\n${vars}\n}\n`
+  for (const [name, tokens] of surfaces) {
+    css += `.scheme-dark .context-${name} {\n${generateVarDeclarations(surfaceTokens(tokens))}\n}\n`
+  }
 
   if (respectSystemPreference) {
     css += `\n@media (prefers-color-scheme: dark) {\n`
@@ -209,6 +250,13 @@ function generateDarkSchemeCSS(config = {}, darkOverrides = {}, colorVars = {}) 
       css += `    --${name}: ${value};\n`
     }
     css += `  }\n`
+    for (const [surface, tokens] of surfaces) {
+      css += `  :root:not(.scheme-light) .context-${surface} {\n`
+      for (const [name, value] of Object.entries(surfaceTokens(tokens))) {
+        css += `    --${name}: ${value};\n`
+      }
+      css += `  }\n`
+    }
     css += `}\n`
   }
 
@@ -562,6 +610,7 @@ export function generateThemeCSS(config = {}, options = {}) {
   const {
     colors = DEFAULT_COLORS,
     contexts = {},
+    darkContexts = {},
     fonts = {},
     fontRoles = {},
     appearance = {},
@@ -612,6 +661,11 @@ export function generateThemeCSS(config = {}, options = {}) {
     generateContextCSS('light', contexts.light, colorVars),
     generateContextCSS('medium', contexts.medium, colorVars),
     generateContextCSS('dark', contexts.dark, colorVars),
+    // A site's own surfaces, their light version with the foundation's light color vars, so a
+    // surface that keeps its light version in both schemes doesn't take the dark ones from `:root`.
+    ...Object.keys(contexts)
+      .filter((name) => !BUILT_IN_CONTEXTS.includes(name) && isSurfaceName(name))
+      .map((name) => generateContextCSS(name, contexts[name], { [name]: colorVars.light || {} })),
   ]
   sections.push('/* Color Contexts */\n' + contextCSS.join('\n\n'))
 
@@ -631,7 +685,7 @@ export function generateThemeCSS(config = {}, options = {}) {
   // has no @uniweb/core dependency (it also runs server-side in the platform),
   // so the predicate is duplicated here by necessity; keep the two in lockstep.
   if (appearance.allowToggle || appearance.default === 'dark' || appearance.default === 'system' || appearance.schemes?.includes('dark')) {
-    sections.push(generateDarkSchemeCSS(appearance, contexts.dark, colorVars))
+    sections.push(generateDarkSchemeCSS(appearance, contexts.dark, colorVars, darkContexts))
   }
 
   // 7. Site background — the page behind the sections.

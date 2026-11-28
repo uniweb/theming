@@ -9,7 +9,7 @@
  */
 
 import { isValidColor, generatePalettes } from './shade-generator.js'
-import { getDefaultColors, getDefaultContextTokens } from './css-generator.js'
+import { getDefaultColors, getDefaultContextTokens, getDefaultMediumDarkSurface, BUILT_IN_CONTEXTS, isSurfaceName } from './css-generator.js'
 import { normalizeTokenValue } from './normalize.js'
 import { isCssName, isCssProperty, isCssValue, isLoadableUrl, keepWritable } from './values.js'
 import { validateCodeTheme, keepWritableCode } from './code-theme.js'
@@ -177,16 +177,22 @@ function validateContexts(contexts) {
     return { valid: true, errors }
   }
 
-  const validContexts = ['light', 'medium', 'dark']
-
+  // ⭐ A name other than the built-in three is a surface of the site's own (`theme: brand`), its
+  // class `context-<name>`, so it is a name a class can hold. ⛔ Until 2026-11-28 any other name
+  // was an "unknown context".
   for (const [context, tokens] of Object.entries(contexts)) {
-    if (!validContexts.includes(context)) {
-      errors.push(`Unknown context "${context}". Valid contexts: ${validContexts.join(', ')}`)
+    if (!BUILT_IN_CONTEXTS.includes(context) && !isSurfaceName(context)) {
+      errors.push(`Context "${context}" is not a surface name: lowercase letters, digits and dashes, starting with a letter`)
       continue
     }
 
     if (typeof tokens !== 'object' || tokens === null) {
       errors.push(`Context "${context}" must be an object`)
+      continue
+    }
+
+    if (tokens.dark !== undefined && (typeof tokens.dark !== 'object' || tokens.dark === null)) {
+      errors.push(`Context "${context}": \`dark\` is its version under a dark scheme, a map of tokens`)
     }
   }
 
@@ -603,19 +609,51 @@ export function processTheme(rawConfig = {}, options = {}) {
   }
 
   // Process contexts (resolve bare palette refs like "primary-500" to var())
+  //
+  // ⭐ SURFACES. A context is a surface: the color a section sits on and the tokens that read on
+  // it. `light` and `dark` are the scheme's own two, and a section pinning one keeps it in either
+  // scheme. Every other surface follows the scheme: `contexts[name]` is its version under a light
+  // scheme, and `darkContexts[name]` what its version under a dark one changes from the site's
+  // dark context, which the dark scheme's CSS writes over it (`generateDarkSchemeCSS`): only what
+  // differs, since the page's payload carries the processed theme. `medium` always has one, one step off the dark page; a site's
+  // own surface has one when it gives `dark:`, and keeps its light version in both schemes when it
+  // gives none [Diego, 2026-11-28]. ⛔ Until then a pinned `medium` kept its light tokens on a dark
+  // page, which is why agents painted bands with `background: var(--muted)`.
   const defaultContexts = getDefaultContextTokens()
   const rawContexts = rawConfig.contexts || {}
   const contexts = {}
-
-  for (const name of ['light', 'medium', 'dark']) {
-    const overrides = rawContexts[name] || {}
+  const darkContexts = {}
+  const tokensOf = (map, where) => {
     const normalized = {}
-
-    for (const [token, value] of Object.entries(overrides)) {
+    for (const [token, value] of Object.entries(map || {})) {
+      if (token === 'dark') continue
       normalized[token] = normalizeTokenValue(value)
     }
+    return keepWritable(normalized, where, warnings)
+  }
+  const isMap = (value) => value && typeof value === 'object' && !Array.isArray(value)
 
-    contexts[name] = { ...defaultContexts[name], ...keepWritable(normalized, `contexts.${name}`, warnings) }
+  for (const name of BUILT_IN_CONTEXTS) {
+    const overrides = isMap(rawContexts[name]) ? rawContexts[name] : {}
+    contexts[name] = { ...defaultContexts[name], ...tokensOf(overrides, `contexts.${name}`) }
+    if (name !== 'medium' && overrides.dark !== undefined) {
+      warnings.push(`theme: contexts.${name}.dark: \`${name}\` is the same in either scheme, so it has no dark version — left out`)
+    }
+  }
+  // `medium` under a dark scheme: the site's dark context, its surfaces one step off the dark page.
+  darkContexts.medium = {
+    ...getDefaultMediumDarkSurface(),
+    ...tokensOf(isMap(rawContexts.medium?.dark) ? rawContexts.medium.dark : {}, 'contexts.medium.dark'),
+  }
+  // A site's own surfaces, each built on the site's light context, and on its dark one for `dark:`.
+  for (const [name, raw] of Object.entries(rawContexts)) {
+    if (BUILT_IN_CONTEXTS.includes(name)) continue
+    if (!isSurfaceName(name) || !isMap(raw)) {
+      warnings.push(`theme: contexts.${name}: not a surface (a name of lowercase letters, digits and dashes, holding a map of tokens) — left out`)
+      continue
+    }
+    contexts[name] = { ...contexts.light, ...tokensOf(raw, `contexts.${name}`) }
+    if (isMap(raw.dark)) darkContexts[name] = tokensOf(raw.dark, `contexts.${name}.dark`)
   }
 
   // Fonts resolve into the font-role namespace after foundation vars are merged
@@ -760,7 +798,8 @@ export function processTheme(rawConfig = {}, options = {}) {
   const config = {
     colors,      // Raw colors for CSS generator
     palettes,    // Generated palettes for Theme class
-    contexts,
+    contexts,    // each surface's tokens under a light scheme (`light` and `dark` in either)
+    darkContexts, // a surface that follows the scheme: what its dark version changes from `contexts.dark`
     fonts,       // name→value (+ import/faces) for the Theme API and loading
     fontRoles,   // resolved font-role map (value/applyTo/apply/load) for CSS gen
     appearance,

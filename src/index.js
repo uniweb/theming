@@ -39,7 +39,7 @@ export {
 } from './processor.js'
 
 // Value normalization
-export { normalizeTokenValue } from './normalize.js'
+export { normalizeTokenValue, normalizeColorValue, SEMANTIC_TOKENS } from './normalize.js'
 
 // What a theme value and name may be — one rule for the stylesheet and anything
 // else that writes a theme value into a page (values.js)
