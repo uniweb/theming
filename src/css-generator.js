@@ -620,7 +620,6 @@ export function generateThemeCSS(config = {}, options = {}) {
     appearance = {},
     foundationVars = {},
     colorVars = {},
-    design = null,
   } = config
 
   const sections = []
@@ -678,12 +677,6 @@ export function generateThemeCSS(config = {}, options = {}) {
   const foundationCSS = generateFoundationVars(foundationVars)
   if (foundationCSS) {
     sections.push('/* Foundation Variables */\n' + foundationCSS)
-  }
-
-  // 5b. The design layer's choices, which the foundation gives their values (design-layer.js)
-  if (design) {
-    const vars = Object.entries(design).map(([name, value]) => `  --${name}: ${value};`)
-    if (vars.length) sections.push(`/* Design layer */\n:root {\n${vars.join('\n')}\n}`)
   }
 
   // 6. Dark scheme support (if enabled, default is dark, or follows system preference)
