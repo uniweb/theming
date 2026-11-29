@@ -13,6 +13,7 @@ import { getDefaultColors, getDefaultContextTokens, getDefaultMediumDarkSurface,
 import { normalizeTokenValue, normalizeColorValue, SEMANTIC_TOKENS } from './normalize.js'
 import { isCssName, isCssProperty, isCssValue, isLoadableUrl, keepWritable } from './values.js'
 import { validateCodeTheme, keepWritableCode } from './code-theme.js'
+import { designLayer } from './design-layer.js'
 
 /**
  * Named neutral presets mapping to Tailwind gray families
@@ -813,6 +814,10 @@ export function processTheme(rawConfig = {}, options = {}) {
     backgrounds[name] = definition
   }
 
+  // The design layer (`shape`, `depth`, `space`, `type`): over a foundation var's default, under
+  // what the site sets in `vars:` (design-layer.js).
+  const design = designLayer(rawConfig, { foundationVars: mergedFoundationVars, siteVars: rawConfig.vars || rawConfig.foundationVars || {} }, warnings)
+
   const config = {
     colors,      // Raw colors for CSS generator
     palettes,    // Generated palettes for Theme class
@@ -828,6 +833,7 @@ export function processTheme(rawConfig = {}, options = {}) {
     ...(darkBackground && { darkBackground }), // the page's own under a dark scheme, when the site gives one
     inline,      // Inline text style definitions
     ...(Object.keys(backgrounds).length > 0 && { backgrounds }), // named backgrounds, as written
+    ...((Object.keys(design.vars).length > 0 || design.rules) && { design }), // the design layer, when it changes anything
   }
 
   return { config, errors, warnings }
