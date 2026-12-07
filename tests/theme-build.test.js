@@ -412,7 +412,9 @@ describe('Theme Build Pipeline', () => {
 
       // Dark context uses lighter shades (e.g., green-400 instead of green-600)
       expect(result.css).toMatch(/\.context-dark[^}]+--success:\s*#4ade80/)
-      expect(result.css).toMatch(/\.context-light[^}]+--success:\s*#16a34a/)
+      // Green-600 reads at 3:1 on a light surface, so as text it is darkened until it reads
+      // (readable.js): still the same green, mixed toward black.
+      expect(result.css).toMatch(/\.context-light[^}]+--success:\s*color-mix\(in oklch, #16a34a \d+%, black\)/)
     })
   })
 

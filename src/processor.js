@@ -13,6 +13,7 @@ import { getDefaultColors, getDefaultContextTokens, getDefaultMediumDarkSurface,
 import { normalizeTokenValue, normalizeColorValue, SEMANTIC_TOKENS } from './normalize.js'
 import { isCssName, isCssProperty, isCssValue, isLoadableUrl, keepWritable } from './values.js'
 import { validateCodeTheme, keepWritableCode } from './code-theme.js'
+import { withReadableText } from './readable.js'
 
 /**
  * Named neutral presets mapping to Tailwind gray families
@@ -633,18 +634,22 @@ export function processTheme(rawConfig = {}, options = {}) {
   }
   const isMap = (value) => value && typeof value === 'object' && !Array.isArray(value)
 
+  // The tokens the site sets in each context and each dark version, which readable text leaves as set.
+  const own = {}
+  const ownDark = {}
   for (const name of BUILT_IN_CONTEXTS) {
     const overrides = isMap(rawContexts[name]) ? rawContexts[name] : {}
-    contexts[name] = { ...defaultContexts[name], ...tokensOf(overrides, `contexts.${name}`) }
+    const set = tokensOf(overrides, `contexts.${name}`)
+    own[name] = Object.keys(set)
+    contexts[name] = { ...defaultContexts[name], ...set }
     if (name !== 'medium' && overrides.dark !== undefined) {
       warnings.push(`theme: contexts.${name}.dark: \`${name}\` is the same in either scheme, so it has no dark version — left out`)
     }
   }
   // `medium` under a dark scheme: the site's dark context, its surfaces one step off the dark page.
-  darkContexts.medium = {
-    ...getDefaultMediumDarkSurface(),
-    ...tokensOf(isMap(rawContexts.medium?.dark) ? rawContexts.medium.dark : {}, 'contexts.medium.dark'),
-  }
+  const mediumDark = tokensOf(isMap(rawContexts.medium?.dark) ? rawContexts.medium.dark : {}, 'contexts.medium.dark')
+  darkContexts.medium = { ...getDefaultMediumDarkSurface(), ...mediumDark }
+  ownDark.medium = [...own.dark, ...Object.keys(mediumDark)]
   // A site's own surfaces, each built on the site's light context, and on its dark one for `dark:`.
   for (const [name, raw] of Object.entries(rawContexts)) {
     if (BUILT_IN_CONTEXTS.includes(name)) continue
@@ -652,8 +657,26 @@ export function processTheme(rawConfig = {}, options = {}) {
       warnings.push(`theme: contexts.${name}: not a context of the site's own (a name of lowercase letters, digits and dashes, holding a map of tokens) — left out`)
       continue
     }
-    contexts[name] = { ...contexts.light, ...tokensOf(raw, `contexts.${name}`) }
-    if (isMap(raw.dark)) darkContexts[name] = tokensOf(raw.dark, `contexts.${name}.dark`)
+    const set = tokensOf(raw, `contexts.${name}`)
+    contexts[name] = { ...contexts.light, ...set }
+    own[name] = [...own.light, ...Object.keys(set)]
+    if (isMap(raw.dark)) {
+      darkContexts[name] = tokensOf(raw.dark, `contexts.${name}.dark`)
+      ownDark[name] = [...own.dark, ...Object.keys(darkContexts[name])]
+    }
+  }
+
+  // ⭐ READABLE TEXT (`readable.js`): each context's text, where the site leaves it to the theme,
+  // reads on the context's own surfaces, whatever colours the site picked. A dark version is
+  // measured whole (the dark context with its changes over it) and keeps only what differs from
+  // the dark context, as it did before.
+  const darkAsWritten = contexts.dark
+  for (const name of Object.keys(contexts)) contexts[name] = withReadableText(contexts[name], own[name], palettes)
+  for (const [name, changes] of Object.entries(darkContexts)) {
+    const version = withReadableText({ ...darkAsWritten, ...changes }, ownDark[name], palettes)
+    darkContexts[name] = Object.fromEntries(
+      Object.entries(version).filter(([token, value]) => Object.hasOwn(changes, token) || value !== contexts.dark[token])
+    )
   }
 
   // Fonts resolve into the font-role namespace after foundation vars are merged

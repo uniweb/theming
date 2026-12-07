@@ -398,7 +398,11 @@ describe('theme-processor', () => {
       // they carry the strict contrast burden; a decorative accent does not.
       const { config } = processTheme({ colors: { primary: '#E35D25' } })
       expect(config.contexts.light.accent).toBe('var(--accent-500)')
-      expect(config.contexts.medium.accent).toBe('var(--accent-500)')
+      // The medium context's section is a step darker (neutral-100), where this orange reads at
+      // 2.97:1, a hair under the 3:1 emphasis at display size needs (readable.js): the brand with
+      // 2% of black. A brand that reads there stays exact.
+      expect(config.contexts.medium.accent).toBe('color-mix(in oklch, var(--accent-500) 98%, black)')
+      expect(processTheme({ colors: { primary: '#c2410c' } }).config.contexts.medium.accent).toBe('var(--accent-500)')
       // Dark stays lightened — a mid-brand hue at 500 often can't be read on a
       // near-black surface, so every text token there is lifted.
       expect(config.contexts.dark.accent).toBe('var(--accent-400)')

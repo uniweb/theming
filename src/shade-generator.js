@@ -301,9 +301,10 @@ function linearToSrgb(c) {
 }
 
 /**
- * Convert OKLCH to RGB (0-255)
+ * Convert OKLCH to RGB (0-255), each channel clipped to sRGB as a screen draws it. Exported for
+ * `readable.js`, which measures a colour's contrast; not part of the package's exports.
  */
-function oklchToRgb(l, c, h) {
+export function oklchToRgb(l, c, h) {
   // Convert OKLCH to OKLab
   const hRad = h * (Math.PI / 180)
   const a = c * Math.cos(hRad)
